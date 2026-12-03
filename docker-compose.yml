@@ -1,0 +1,47 @@
+# DocuAgent AI — local Docker run.
+#
+# Default (no Postgres needed):  docker compose up --build
+# The app uses SQLite + local embeddings and works standalone.
+#
+# The optional `db` service (Postgres + pgvector) is the production
+# path: it is defined but NOT started by default. Start it with
+#   docker compose --profile production up --build
+# and point the app at it with DATABASE_URL. The retrieval code reads
+# chunks through app/store.py, so swapping the backend is a store
+# change, not an app rewrite. Today the app only uses SQLite.
+
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # Local + free by default. Set OPENAI_API_KEY to use OpenAI,
+      # or run `ollama pull llama3.1` and set OLLAMA_BASE_URL.
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3.1}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+    volumes:
+      # Keep uploads + the SQLite database between restarts.
+      - docuagent-data:/app/data
+      # Keep the downloaded embedding model between restarts.
+      - docuagent-models:/app/.cache
+
+  # Production path (optional, not started by default).
+  db:
+    profiles: ["production"]
+    image: pgvector/pgvector:pg16
+    environment:
+      - POSTGRES_USER=docuagent
+      - POSTGRES_PASSWORD=docuagent
+      - POSTGRES_DB=docuagent
+    ports:
+      - "5432:5432"
+    volumes:
+      - docuagent-pgdata:/var/lib/postgresql/data
+
+volumes:
+  docuagent-data:
+  docuagent-models:
+  docuagent-pgdata:
